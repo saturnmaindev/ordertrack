@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Order Tracker</title>
+  <style>
+    :root { color-scheme: dark; --bg:#0b0d12; --panel:#131720; --line:#262c39; --text:#edf0f7; --muted:#929bad; --accent:#9b7cff; }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:Inter,system-ui,-apple-system,Segoe UI,sans-serif; background:var(--bg); color:var(--text); }
+    .wrap { max-width:1100px; margin:0 auto; padding:36px 22px 60px; }
+    header { display:flex; justify-content:space-between; align-items:center; gap:16px; margin-bottom:28px; }
+    h1 { font-size:28px; margin:0; letter-spacing:-.7px; }
+    .sub { color:var(--muted); margin-top:7px; font-size:14px; }
+    button { border:0; border-radius:9px; padding:11px 15px; font-weight:650; cursor:pointer; }
+    .primary { background:var(--accent); color:#fff; }
+    .secondary { background:#242a36; color:var(--text); }
+    .danger { background:#3a2028; color:#ffb6c3; }
+    .panel { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:20px; margin-bottom:20px; }
+    .form-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; }
+    label { display:block; font-size:12px; color:var(--muted); margin-bottom:7px; }
+    input { width:100%; background:#0c0f15; border:1px solid var(--line); border-radius:9px; color:var(--text); padding:12px; outline:none; }
+    input:focus { border-color:var(--accent); }
+    .form-actions { display:flex; justify-content:flex-end; gap:10px; margin-top:16px; }
+    .toolbar { display:flex; align-items:center; justify-content:space-between; gap:14px; margin-bottom:14px; }
+    .toolbar input { max-width:340px; }
+    .count { color:var(--muted); font-size:13px; }
+    .table-wrap { overflow-x:auto; }
+    table { width:100%; border-collapse:collapse; min-width:850px; }
+    th { text-align:left; color:var(--muted); font-size:11px; text-transform:uppercase; letter-spacing:.7px; padding:12px 10px; border-bottom:1px solid var(--line); }
+    td { padding:14px 10px; border-bottom:1px solid var(--line); font-size:13px; vertical-align:top; }
+    tr:last-child td { border-bottom:0; }
+    td a { color:#b9a7ff; text-decoration:none; }
+    td a:hover { text-decoration:underline; }
+    .actions { display:flex; gap:7px; }
+    .actions button { padding:7px 10px; font-size:12px; }
+    .empty { color:var(--muted); text-align:center; padding:35px 10px; }
+    @media(max-width:720px) { .form-grid { grid-template-columns:1fr 1fr; } header { align-items:flex-start; flex-direction:column; } .toolbar { align-items:flex-start; flex-direction:column; } .toolbar input { max-width:none; } }
+    @media(max-width:460px) { .form-grid { grid-template-columns:1fr; } }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <header>
+      <div><h1>Order Tracker</h1><div class="sub">A simple overview of your orders. Saved in this browser.</div></div>
+      <button class="primary" id="toggleForm">+ Add order</button>
+    </header>
+
+    <section class="panel" id="formPanel" hidden>
+      <form id="orderForm">
+        <div class="form-grid">
+          <div><label for="product">Product name</label><input id="product" required placeholder="Product / item name"></div>
+          <div><label for="site">Site</label><input id="site" placeholder="Store or website"></div>
+          <div><label for="login">Login</label><input id="login" placeholder="Account / login used"></div>
+          <div><label for="tracking">Track & trace</label><input id="tracking" placeholder="Tracking code or link"></div>
+          <div><label for="freight">Freight</label><input id="freight" placeholder="Carrier / shipping method"></div>
+          <div><label for="orderNumber">Order number</label><input id="orderNumber" placeholder="Order ID"></div>
+        </div>
+        <div class="form-actions"><button type="button" class="secondary" id="cancelForm">Cancel</button><button class="primary" type="submit" id="saveBtn">Save order</button></div>
+      </form>
+    </section>
+
+    <section class="panel">
+      <div class="toolbar"><div class="count" id="count">0 orders</div><input id="search" placeholder="Search orders…"></div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Product</th><th>Site</th><th>Login</th><th>Track & trace</th><th>Freight</th><th>Order number</th><th></th></tr></thead>
+          <tbody id="orders"></tbody>
+        </table>
+        <div class="empty" id="empty">No orders yet. Click “Add order” to get started.</div>
+      </div>
+    </section>
+  </main>
+  <script>
+    const STORAGE_KEY = "simple-order-tracker-v1";
+    const fields = ["product", "site", "login", "tracking", "freight", "orderNumber"];
+    let orders = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
+    let editingId = null;
+    const formPanel = document.getElementById("formPanel");
+    const form = document.getElementById("orderForm");
+
+    function saveStorage() { localStorage.setItem(STORAGE_KEY, JSON.stringify(orders)); }
+    function safeText(value) { return String(value || "").replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c])); }
+    function trackingCell(value) {
+      const v = String(value || "");
+      if (/^https?:\\/\\//i.test(v)) return `<a href="${safeText(v)}" target="_blank" rel="noopener noreferrer">Open tracking</a>`;
+      return safeText(v) || "—";
+    }
+    function render() {
+      const query = document.getElementById("search").value.toLowerCase();
+      const filtered = orders.filter(o => fields.some(f => String(o[f] || "").toLowerCase().includes(query)));
+      document.getElementById("count").textContent = `${orders.length} order${orders.length === 1 ? "" : "s"} · ${filtered.length} shown`;
+      document.getElementById("empty").hidden = filtered.length > 0;
+      document.getElementById("orders").innerHTML = filtered.map(o => `
+        <tr>
+          <td><strong>${safeText(o.product)}</strong></td><td>${safeText(o.site) || "—"}</td><td>${safeText(o.login) || "—"}</td>
+          <td>${trackingCell(o.tracking)}</td><td>${safeText(o.freight) || "—"}</td><td>${safeText(o.orderNumber) || "—"}</td>
+          <td><div class="actions"><button class="secondary" onclick="editOrder('${o.id}')">Edit</button><button class="danger" onclick="deleteOrder('${o.id}')">Delete</button></div></td>
+        </tr>`).join("");
+    }
+    function openForm(order = null) {
+      editingId = order ? order.id : null;
+      fields.forEach(f => document.getElementById(f).value = order ? order[f] || "" : "");
+      document.getElementById("saveBtn").textContent = order ? "Update order" : "Save order";
+      formPanel.hidden = false;
+      document.getElementById("product").focus();
+    }
+    function closeForm() { formPanel.hidden = true; form.reset(); editingId = null; }
+    window.editOrder = id => openForm(orders.find(o => o.id === id));
+    window.deleteOrder = id => {
+      if (!confirm("Delete this order?")) return;
+      orders = orders.filter(o => o.id !== id); saveStorage(); render();
+    };
+    document.getElementById("toggleForm").onclick = () => openForm();
+    document.getElementById("cancelForm").onclick = closeForm;
+    document.getElementById("search").addEventListener("input", render);
+    form.addEventListener("submit", e => {
+      e.preventDefault();
+      const data = Object.fromEntries(fields.map(f => [f, document.getElementById(f).value.trim()]));
+      if (editingId) orders = orders.map(o => o.id === editingId ? { ...o, ...data } : o);
+      else orders.unshift({ id: crypto.randomUUID(), ...data });
+      saveStorage(); render(); closeForm();
+    });
+    render();
+  </script>
+</body>
+</html>
